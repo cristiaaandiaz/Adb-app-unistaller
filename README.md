@@ -1,8 +1,20 @@
 # ADB Debloater
 
+[![Release](https://img.shields.io/github/v/release/cristiaaandiaz/Adb-app-unistaller?label=release)](https://github.com/cristiaaandiaz/Adb-app-unistaller/releases/latest)
+[![Descargas](https://img.shields.io/github/downloads/cristiaaandiaz/Adb-app-unistaller/total)](https://github.com/cristiaaandiaz/Adb-app-unistaller/releases)
+![Plataforma](https://img.shields.io/badge/Windows-10%2F11%20x64-0078D6)
+
 Aplicación de escritorio (Tauri 2: Rust + HTML/CSS/JS) para **desinstalar o desactivar bloatware de cualquier Android vía ADB**, sin root, con cobertura por marca y cien por ciento reversible.
 
 ![icono](src-tauri/app-icon.png)
+
+## Descargar
+
+Descarga el instalador desde **[Releases](https://github.com/cristiaaandiaz/Adb-app-unistaller/releases/latest)**:
+
+- **`ADB-Debloater_0.1.0_x64-setup.exe`** (Windows 10/11 x64, instalación por usuario, sin administrador).
+- El instalador no está firmado con certificado de código: si SmartScreen avisa, pulsa *Más información → Ejecutar de todas formas*.
+- SHA-256 del instalador v0.1.0: `00d72ebebe0f88080e3ffc5776a6eeec3de1ee4923d81755dfe44277bfdc81e1`
 
 ## Qué hace
 
