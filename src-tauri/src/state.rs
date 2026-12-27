@@ -1,6 +1,7 @@
 //! Estado global de la aplicación: rutas, adb, ajustes e historial.
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -19,6 +20,8 @@ pub struct AppState {
     pub resources: PathBuf,
     pub data_dir: PathBuf,
     pub adb_override: Arc<Mutex<Option<PathBuf>>>,
+    /// Token de la carga de iconos en curso: al empezar otra, la anterior se detiene.
+    pub icons_token: Arc<AtomicU64>,
 }
 
 impl AppState {
@@ -28,6 +31,7 @@ impl AppState {
             resources,
             data_dir,
             adb_override: Arc::new(Mutex::new(None)),
+            icons_token: Arc::new(AtomicU64::new(0)),
         };
         let settings = state.load_settings();
         if let Some(p) = settings.adb_path {
@@ -117,5 +121,18 @@ impl AppState {
 
     pub fn shell(&self, serial: &str, cmd: &str, timeout_secs: u64) -> Result<CmdOutput, String> {
         adb::shell(&self.adb_exe(), serial, cmd, Duration::from_secs(timeout_secs))
+    }
+
+    /// Empieza una nueva generación de carga de iconos y devuelve su token.
+    pub fn next_icons_token(&self) -> u64 {
+        self.icons_token.fetch_add(1, Ordering::SeqCst) + 1
+    }
+
+    pub fn icons_token(&self) -> u64 {
+        self.icons_token.load(Ordering::SeqCst)
+    }
+
+    pub fn cancel_icons(&self) {
+        self.icons_token.fetch_add(1, Ordering::SeqCst);
     }
 }

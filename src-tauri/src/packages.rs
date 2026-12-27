@@ -27,7 +27,9 @@ fn parse_with_uid(stdout: &str) -> Vec<(String, String, Option<u32>)> {
             Some(r) => r,
             None => continue,
         };
-        let (path, right) = match rest.split_once('=') {
+        // El separador es el ÚLTIMO '=': desde Android 11 las rutas de apps de
+        // usuario incluyen '==' (p. ej. /data/app/~~hash==/pkg-hash==/base.apk=com.pkg).
+        let (path, right) = match rest.rsplit_once('=') {
             Some((p, r)) => (p.trim().to_string(), r.trim()),
             None => continue,
         };
@@ -132,4 +134,24 @@ pub fn running_packages(state: &AppState, serial: &str) -> HashSet<String> {
         set.insert(cap[1].to_string());
     }
     set
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_user_app_paths_with_equals() {
+        let sample = "\
+package:/data/app/~~jM7y8fEdHhaQlRojwP5LUA==/com.android.vending-9A-Yx0vUvM6ZxOG57URfFw==/base.apk=com.android.vending uid:10296
+package:/system/priv-app/ZSwitchPlatService/ZSwitchPlatService.apk=com.zte.zbackup.platservice uid:1000
+";
+        let items = parse_with_uid(sample);
+        assert_eq!(items.len(), 2);
+        assert_eq!(items[0].0, "com.android.vending");
+        assert_eq!(items[0].1, "/data/app/~~jM7y8fEdHhaQlRojwP5LUA==/com.android.vending-9A-Yx0vUvM6ZxOG57URfFw==/base.apk");
+        assert_eq!(items[0].2, Some(10296));
+        assert_eq!(items[1].0, "com.zte.zbackup.platservice");
+        assert_eq!(items[1].2, Some(1000));
+    }
 }

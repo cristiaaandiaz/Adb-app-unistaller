@@ -3,6 +3,7 @@ mod adb;
 mod classifier;
 mod device;
 mod history;
+mod icons;
 mod packages;
 mod state;
 
@@ -308,6 +309,89 @@ async fn run_actions(
     .map_err(|e| e.to_string())?
 }
 
+#[derive(Deserialize, Clone)]
+struct IconItem {
+    package: String,
+    path: String,
+}
+
+#[derive(Serialize, Clone)]
+struct IconLoaded {
+    serial: String,
+    index: usize,
+    total: usize,
+    package: String,
+    /// data URL (data:image/png;base64,...) o null si no se pudo obtener el icono.
+    icon: Option<String>,
+}
+
+/// Extrae (o lee de caché) los iconos de las apps indicadas y emite
+/// `icon-loaded` por cada una según van estando listas.
+#[tauri::command]
+async fn load_icons(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    serial: String,
+    items: Vec<IconItem>,
+) -> Result<(), String> {
+    let st = state.inner().clone();
+    let token = st.next_icons_token();
+    tauri::async_runtime::spawn_blocking(move || {
+        use base64::Engine;
+        let total = items.len();
+        let paths: Vec<String> = items
+            .iter()
+            .map(|i| i.path.clone())
+            .filter(|p| !p.is_empty())
+            .collect();
+        let stats = icons::stat_keys(&st, &serial, &paths);
+        let mut tmp_counter = 0u32;
+        for (i, item) in items.iter().enumerate() {
+            if st.icons_token() != token {
+                break;
+            }
+            let icon = icons::cached_or_extract(
+                &st,
+                &serial,
+                &item.package,
+                &item.path,
+                &stats,
+                &mut tmp_counter,
+            )
+            .unwrap_or(None);
+            let data = icon.map(|ic| {
+                format!(
+                    "data:{};base64,{}",
+                    ic.mime,
+                    base64::engine::general_purpose::STANDARD.encode(&ic.bytes)
+                )
+            });
+            let _ = app.emit(
+                "icon-loaded",
+                IconLoaded {
+                    serial: serial.clone(),
+                    index: i + 1,
+                    total,
+                    package: item.package.clone(),
+                    icon: data,
+                },
+            );
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn cancel_icons(state: State<'_, AppState>) {
+    state.cancel_icons();
+}
+
+#[tauri::command]
+fn clear_icon_cache(state: State<'_, AppState>) -> Result<(), String> {
+    icons::clear_cache(&state)
+}
+
 #[tauri::command]
 fn get_history(state: State<'_, AppState>) -> Vec<HistoryEntry> {
     history::load(&state)
@@ -389,6 +473,9 @@ pub fn run() {
             disconnect_device,
             get_inventory,
             run_actions,
+            load_icons,
+            cancel_icons,
+            clear_icon_cache,
             get_history,
             clear_history,
             get_db_info,

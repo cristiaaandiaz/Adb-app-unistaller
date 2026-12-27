@@ -1,6 +1,6 @@
 {
   "name": "adb-debloater",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Desinstala y desactiva bloatware de cualquier Android via ADB, sin root.",
   "scripts": {

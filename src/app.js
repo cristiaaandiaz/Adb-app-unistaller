@@ -152,6 +152,10 @@ const state = {
   adb: null,
   filter: { level: 'recommended', search: '', category: '', runningOnly: false },
   selected: new Set(),
+  /** package -> data URL del icono (o null si no se pudo obtener) */
+  icons: new Map(),
+  /** paquetes cuyo icono aún se está extrayendo */
+  iconsPending: new Set(),
   busy: false,
   history: [],
   devicesJson: '',
@@ -409,12 +413,14 @@ function renderDeviceError(message) {
   </div></div>`;
   $('#err-retry').addEventListener('click', () => loadInventory());
   $('#err-back').addEventListener('click', () => {
+    stopIconLoading();
     state.activeSerial = null; state.info = null; state.packages = [];
     setView('device');
   });
 }
 
 async function selectDevice(serial) {
+  stopIconLoading();
   state.activeSerial = serial;
   state.info = null;
   state.packages = [];
@@ -439,6 +445,8 @@ async function loadInventory() {
     state.info = inv.device;
     state.packages = inv.packages;
     state.selected.clear();
+    state.icons = new Map();
+    state.iconsPending.clear();
     state.filter = { ...prevFilter };
     renderDeviceSkeleton();
     renderAll();
@@ -446,6 +454,102 @@ async function loadInventory() {
     renderDeviceError(String(e));
   }
   renderDeviceChip();
+}
+
+/* ============================ ICONOS DE APPS ============================ */
+
+let iconDebounce = null;
+
+function fallbackIconHtml(p, name) {
+  const ch = (String(name || p.package || '?').trim()[0] || '?').toUpperCase();
+  let h = 2166136261;
+  for (const c of p.package) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0;
+  const hue = h % 360;
+  return `<span class="pkg-icon pkg-icon-fallback" style="background:linear-gradient(135deg,hsl(${hue} 48% 40%),hsl(${(hue + 36) % 360} 52% 27%))">${esc(ch)}</span>`;
+}
+
+function iconHtml(p) {
+  const data = state.icons.get(p.package);
+  if (data) return `<img class="pkg-icon" src="${data}" alt="" loading="lazy" draggable="false" />`;
+  return fallbackIconHtml(p, p.name || p.package);
+}
+
+function updateIconsIndicator() {
+  const el = $('#icons-indicator');
+  if (!el) return;
+  const n = state.iconsPending.size;
+  el.classList.toggle('hidden', n === 0);
+  if (n > 0) el.textContent = `🖼 Cargando iconos… ${n}`;
+}
+
+function applyRowIcon(pkg) {
+  const data = state.icons.get(pkg);
+  if (!data) return;
+  const slot = document.querySelector(`.pkg-row[data-pkg="${CSS.escape(pkg)}"] .pkg-icon-slot`);
+  if (!slot) return;
+  const img = document.createElement('img');
+  img.className = 'pkg-icon';
+  img.alt = '';
+  img.loading = 'lazy';
+  img.draggable = false;
+  img.src = data;
+  slot.replaceChildren(img);
+}
+
+function onIconLoaded(ev) {
+  const payload = ev && ev.payload ? ev.payload : ev;
+  if (!payload || payload.serial !== state.activeSerial) return;
+  state.icons.set(payload.package, payload.icon || null);
+  state.iconsPending.delete(payload.package);
+  applyRowIcon(payload.package);
+  updateIconsIndicator();
+}
+
+function requestIcons(items) {
+  const serial = state.activeSerial;
+  if (!serial || !items.length) return;
+  state.iconsPending = new Set(items.map((i) => i.package));
+  updateIconsIndicator();
+  invoke('load_icons', { serial, items })
+    .catch(() => { state.iconsPending.clear(); updateIconsIndicator(); });
+}
+
+/** Pide los iconos que falten dando prioridad a los visibles ahora mismo. */
+function startIconLoading(immediate = false) {
+  clearTimeout(iconDebounce);
+  const run = () => {
+    const serial = state.activeSerial;
+    if (!serial) return;
+    // Solo se piden los iconos de las apps visibles con el filtro actual: así el
+    // primer análisis es rápido y no se descargan APK que el usuario no va a ver.
+    const visible = filteredPackages().slice(0, 500);
+    const missing = [];
+    for (const p of visible) {
+      if (state.icons.has(p.package)) continue;
+      if (!p.path) { state.icons.set(p.package, null); continue; }
+      missing.push(p);
+    }
+    if (!missing.length) {
+      if (state.iconsPending.size) {
+        state.iconsPending.clear();
+        updateIconsIndicator();
+        invoke('cancel_icons').catch(() => {});
+      }
+      return;
+    }
+    // Si lo que falta visible ya está en cola, no reinicies la extracción.
+    if (state.iconsPending.size === missing.length && missing.every((p) => state.iconsPending.has(p.package))) return;
+    requestIcons(missing.map((p) => ({ package: p.package, path: p.path })));
+  };
+  if (immediate) run(); else iconDebounce = setTimeout(run, 350);
+}
+
+function stopIconLoading() {
+  clearTimeout(iconDebounce);
+  state.iconsPending.clear();
+  state.icons = new Map();
+  updateIconsIndicator();
+  invoke('cancel_icons').catch(() => {});
 }
 
 function renderDeviceSkeleton() {
@@ -487,6 +591,7 @@ function renderDeviceSkeleton() {
       <select id="category" class="input"></select>
       <label class="check-label"><input type="checkbox" id="running-only" ${state.filter.runningOnly ? 'checked' : ''} /> Solo en segundo plano</label>
       <button id="btn-select-recommended" class="btn btn-ghost btn-sm" title="Selecciona todas las apps marcadas como 🟢 Removible">✓ Seleccionar recomendadas</button>
+      <span id="icons-indicator" class="icons-indicator hidden" title="Los iconos se leen del propio APK en el teléfono y se guardan en caché"></span>
     </div>
     <div id="pkg-list" class="pkg-list"></div>
     <div id="selection-bar" class="selection-bar hidden"></div>
@@ -515,6 +620,16 @@ function renderDeviceSkeleton() {
   list.addEventListener('change', (ev) => {
     if (ev.target.matches('input[type=checkbox][data-pkg]')) toggleSelect(ev.target.dataset.pkg, ev.target.checked);
   });
+  list.addEventListener('error', (ev) => {
+    const img = ev.target;
+    if (!img || img.tagName !== 'IMG' || !img.classList.contains('pkg-icon')) return;
+    const row = img.closest('.pkg-row');
+    const p = row && state.packages.find((x) => x.package === row.dataset.pkg);
+    if (!p) { img.remove(); return; }
+    const holder = document.createElement('span');
+    holder.innerHTML = fallbackIconHtml(p, p.name || p.package);
+    img.replaceWith(holder.firstElementChild);
+  }, true);
 
   const bar = $('#selection-bar');
   bar.addEventListener('click', (ev) => {
@@ -585,6 +700,7 @@ function rowHtml(p) {
     ${locked
       ? `<span class="lock-ico" title="Protegida: no se puede seleccionar">🔒</span>`
       : `<input type="checkbox" data-pkg="${esc(p.package)}" ${sel ? 'checked' : ''} />`}
+    <span class="pkg-icon-slot">${iconHtml(p)}</span>
     <div class="pkg-main">
       <div class="pkg-title">
         <span class="badge lvl-${p.level}">${lv.icon} ${lv.label}</span>
@@ -603,12 +719,14 @@ function renderList() {
   const list = filteredPackages();
   if (!list.length) {
     el.innerHTML = `<div class="empty-box">No hay apps que coincidan con este filtro.<br>Prueba con otra categoría, limpia la búsqueda o cambia de pestaña arriba.</div>`;
+    startIconLoading();
     return;
   }
   const MAX = 500;
   const shown = list.slice(0, MAX);
   el.innerHTML = shown.map(rowHtml).join('') +
     (list.length > MAX ? `<div class="list-more">Mostrando ${MAX} de ${list.length} apps. Afina la búsqueda o el filtro para ver el resto.</div>` : '');
+  startIconLoading();
 }
 
 function toggleSelect(pkg, value) {
@@ -947,8 +1065,11 @@ async function openSettings() {
     <div class="divider"></div>
     <section>
       <h3>Datos e historial</h3>
-      <p class="muted small">El historial y los ajustes se guardan en la carpeta de datos de la app.</p>
-      <button id="set-open-dir" class="btn btn-ghost btn-sm" style="margin-top:8px">📂 Abrir carpeta de datos</button>
+      <p class="muted small">El historial, los ajustes y la caché de iconos se guardan en la carpeta de datos de la app.</p>
+      <div class="row-gap" style="margin-top:8px">
+        <button id="set-open-dir" class="btn btn-ghost btn-sm">📂 Abrir carpeta de datos</button>
+        <button id="set-clear-icons" class="btn btn-ghost btn-sm" title="Borra los iconos guardados; se volverán a leer de los APK al analizar">🧹 Borrar caché de iconos</button>
+      </div>
     </section>
     <div class="divider"></div>
     <section>
@@ -963,7 +1084,7 @@ async function openSettings() {
     <div class="divider"></div>
     <section>
       <h3>Acerca de</h3>
-      <p class="muted small">ADB Debloater v0.1.0 · Desinstala y desactiva bloatware sin root mediante ADB. Todo se aplica solo al usuario actual del dispositivo y es reversible desde el Historial.</p>
+      <p class="muted small">ADB Debloater v0.2.0 · Desinstala y desactiva bloatware sin root mediante ADB. Todo se aplica solo al usuario actual del dispositivo y es reversible desde el Historial.</p>
     </section>
   </div>`;
   openModal(html, { closable: true });
@@ -973,6 +1094,16 @@ async function openSettings() {
 
   $('#set-open-dir').addEventListener('click', async () => {
     try { await invoke('open_data_dir'); } catch (e) { toast(String(e), 'error'); }
+  });
+  $('#set-clear-icons').addEventListener('click', async () => {
+    try {
+      await invoke('clear_icon_cache');
+      if (state.activeSerial && state.packages.length) {
+        state.icons = new Map();
+        if ($('#pkg-list')) { renderList(); startIconLoading(true); }
+      }
+      toast('Caché de iconos borrada. Se volverán a leer de los APK.', 'ok');
+    } catch (e) { toast(String(e), 'error', 6000); }
   });
   $('#set-adb-save').addEventListener('click', async () => {
     const path = $('#set-adb-path').value.trim();
@@ -1027,6 +1158,7 @@ function bindGlobal() {
 async function init() {
   bindGlobal();
   try { await listen('action-progress', onProgress); } catch (e) { /* ignore */ }
+  try { await listen('icon-loaded', onIconLoaded); } catch (e) { /* ignore */ }
   try { state.dbInfo = await invoke('get_db_info'); } catch (e) { /* ignore */ }
   await refreshAdbStatus();
   await loadHistory();

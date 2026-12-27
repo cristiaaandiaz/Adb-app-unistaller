@@ -12,14 +12,21 @@ Aplicación de escritorio (Tauri 2: Rust + HTML/CSS/JS) para **desinstalar o des
 
 Descarga el instalador desde **[Releases](https://github.com/cristiaaandiaz/Adb-app-unistaller/releases/latest)**:
 
-- **`ADB-Debloater_0.1.0_x64-setup.exe`** (Windows 10/11 x64, instalación por usuario, sin administrador).
+- **`ADB-Debloater_0.2.0_x64-setup.exe`** (Windows 10/11 x64, instalación por usuario, sin administrador).
 - El instalador no está firmado con certificado de código: si SmartScreen avisa, pulsa *Más información → Ejecutar de todas formas*.
-- SHA-256 del instalador v0.1.0: `00d72ebebe0f88080e3ffc5776a6eeec3de1ee4923d81755dfe44277bfdc81e1`
+- SHA-256 del instalador v0.2.0: `bb0c9863e982c5664b6fd9afc67e86ca46b1308a6fa9a0b9784fc403117875ee`
+
+### Novedades de v0.2.0
+
+- **Iconos reales de las apps**: se leen del propio APK en el teléfono (manifiesto, tabla de recursos e icono, incluidas capas adaptativas) y se guardan en caché. Si una app solo tiene un icono vectorial puro o no tiene icono extraíble, se muestra su inicial.
+- **Corregido** el inventario en Android 11+ con apps de usuario instaladas en `/data/app/~~…==/…`: antes su nombre de paquete y ruta se leían mal.
+- Nuevas apps de usuario y filtros bajo demanda: los iconos se cargan de forma progresiva solo para lo que estás viendo.
 
 ## Qué hace
 
 - **Conexión universal por ADB** (USB o inalámbrico en Android 11+). Incluye su propio `adb` (platform-tools 37) para no depender del que tengas instalado.
 - **Inventario de apps** del usuario actual, con estado (activa/desactivada), si está en segundo plano (`dumpsys activity services`), ruta del APK y si es app de sistema o de usuario.
+- **Iconos de las apps** extraídos del propio APK (incluidos iconos adaptativos y recursos con nombres ofuscados), con caché en disco y carga progresiva.
 - **Clasificación automática** de cada app:
   - 🟢 **Removible** — bloatware conocido, seguro de desinstalar.
   - 🟡 **Precaución** — se puede quitar, pero puede perder funciones que uses.
@@ -70,6 +77,7 @@ src-tauri/
     classifier.rs            Catálogo + lista crítica + heurísticas
     actions.rs               uninstall/disable/enable/restore con salvaguardas
     history.rs               Historial JSON en la carpeta de datos de la app
+    icons.rs                 Extracción y caché de iconos desde los APK (AXML/ARSC + zip)
     state.rs                 Rutas de recursos/datos, adb empaquetado, ajustes
   resources/
     bloatware.json           Catálogo curado de paquetes
@@ -77,7 +85,7 @@ src-tauri/
   tauri.conf.json            Configuración Tauri (recursos, instalador NSIS, iconos)
 ```
 
-Los datos de usuario (historial y ajustes) se guardan en `%APPDATA%\com.dange.adbdebloater` (se pueden abrir desde Ajustes → «Abrir carpeta de datos»).
+Los datos de usuario (historial y ajustes) y la caché de iconos se guardan en `%APPDATA%\com.dange.adbdebloater` (se pueden abrir o vaciar desde Ajustes).
 
 ## Añadir entradas al catálogo
 
