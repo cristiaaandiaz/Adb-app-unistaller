@@ -81,7 +81,19 @@ impl AppState {
         PathBuf::from(if cfg!(windows) { "adb.exe" } else { "adb" })
     }
 
+    /// Catálogo personalizado del usuario (opcional): si existe en la carpeta de
+    /// datos, se usa en lugar del incluido en la app. Permite actualizar el
+    /// catálogo sin esperar una nueva versión.
+    pub fn user_catalog_path(&self) -> PathBuf {
+        self.data_dir.join("bloatware.json")
+    }
+
+    /// Ruta del catálogo activo: el del usuario si existe, si no el incluido.
     pub fn db_path(&self) -> PathBuf {
+        let user = self.user_catalog_path();
+        if user.exists() {
+            return user;
+        }
         let p = self.resources.join("bloatware.json");
         if p.exists() {
             return p;

@@ -408,17 +408,37 @@ struct DbInfo {
     updated: String,
     entries: usize,
     brands: Vec<String>,
+    /// bundled | user — catálogo incluido en la app o personalizado en datos.
+    source: String,
 }
 
 #[tauri::command]
 fn get_db_info(state: State<'_, AppState>) -> Result<DbInfo, String> {
-    let c = Classifier::load(&state.db_path())?;
+    let active = state.db_path();
+    let c = Classifier::load(&active)?;
+    let source = if active == state.user_catalog_path() {
+        "user"
+    } else {
+        "bundled"
+    };
     Ok(DbInfo {
         version: c.version.clone(),
         updated: c.updated.clone(),
         entries: c.total_entries,
         brands: c.brands.clone(),
+        source: source.to_string(),
     })
+}
+
+/// Borra el catálogo personalizado (si existe) para volver al incluido en la app.
+#[tauri::command]
+fn reset_catalog(state: State<'_, AppState>) -> Result<(), String> {
+    let p = state.user_catalog_path();
+    if p.exists() {
+        std::fs::remove_file(&p)
+            .map_err(|e| format!("No se pudo quitar el catálogo personalizado: {e}"))?;
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -479,6 +499,7 @@ pub fn run() {
             get_history,
             clear_history,
             get_db_info,
+            reset_catalog,
             open_data_dir
         ])
         .run(tauri::generate_context!())

@@ -414,4 +414,31 @@ mod tests {
         let usr = c.classify("org.ejemplo.miapp", false, "generic");
         assert_eq!(usr.level, "user");
     }
+
+    #[test]
+    fn user_catalog_overrides_and_skips_invalid_entries() {
+        // Un catálogo personalizado (bloatware.json en la carpeta de datos) debe
+        // cargar igual que el incluido y descartar entradas inválidas sin romperse.
+        let dir = std::env::temp_dir().join("adb-debloater-test-catalog");
+        let _ = std::fs::create_dir_all(&dir);
+        let path = dir.join("bloatware.json");
+        let json = r#"{
+            "version": "test-1",
+            "updated": "2026-01-01",
+            "entries": [
+                { "package": "com.ejemplo.miapp", "level": "removable", "name": "Mi app", "category": "Test" },
+                { "package": "com.ejemplo.invalida", "level": "nivel-inventado" },
+                { "package": "", "level": "removable" },
+                { "package": "(regex-invalido[", "level": "removable", "match": "regex" }
+            ]
+        }"#;
+        std::fs::write(&path, json).expect("escribir catálogo de prueba");
+        let c = Classifier::load(&path).expect("el catálogo de prueba debe cargar");
+        assert_eq!(c.version, "test-1");
+        assert_eq!(c.total_entries, 1, "las entradas inválidas se descartan");
+        let cls = c.classify("com.ejemplo.miapp", false, "generic");
+        assert_eq!(cls.level, "removable");
+        assert_eq!(cls.name, "Mi app");
+        let _ = std::fs::remove_file(&path);
+    }
 }
