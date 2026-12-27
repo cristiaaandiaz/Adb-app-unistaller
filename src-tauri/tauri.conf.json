@@ -1,0 +1,51 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "ADB Debloater",
+  "version": "0.1.0",
+  "identifier": "com.dange.adbdebloater",
+  "build": {
+    "frontendDist": "../src",
+    "devUrl": null
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "label": "main",
+        "title": "ADB Debloater",
+        "width": 1240,
+        "height": 820,
+        "minWidth": 980,
+        "minHeight": 640,
+        "resizable": true,
+        "center": true
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "resources": {
+      "resources/adb/adb.exe": "adb/adb.exe",
+      "resources/adb/AdbWinApi.dll": "adb/AdbWinApi.dll",
+      "resources/adb/AdbWinUsbApi.dll": "adb/AdbWinUsbApi.dll",
+      "resources/bloatware.json": "bloatware.json"
+    },
+    "windows": {
+      "nsis": {
+        "languages": ["Spanish", "English"],
+        "installMode": "currentUser"
+      }
+    }
+  }
+}

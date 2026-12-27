@@ -1,0 +1,14 @@
+{
+  "name": "adb-debloater",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Desinstala y desactiva bloatware de cualquier Android via ADB, sin root.",
+  "scripts": {
+    "tauri": "tauri",
+    "dev": "tauri dev",
+    "build": "tauri build"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.1"
+  }
+}

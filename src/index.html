@@ -1,0 +1,43 @@
+﻿<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ADB Debloater</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div id="app">
+      <aside class="sidebar">
+        <div class="brand">
+          <div class="brand-logo">ADB</div>
+          <div>
+            <div class="brand-name">Debloater</div>
+            <div class="brand-sub">sin root · v0.1.0</div>
+          </div>
+        </div>
+        <nav class="nav">
+          <button class="nav-item active" data-nav="device"><span class="nav-ico">📱</span><span>Dispositivo</span></button>
+          <button class="nav-item" data-nav="history"><span class="nav-ico">🕘</span><span>Historial</span><span id="nav-hist-badge" class="nav-badge hidden"></span></button>
+        </nav>
+        <div class="sidebar-foot">
+          <div id="adb-status" class="adb-status">Comprobando adb…</div>
+          <button id="btn-settings" class="btn btn-ghost btn-block">⚙ Ajustes</button>
+        </div>
+      </aside>
+      <main class="main">
+        <header class="topbar">
+          <div id="device-chip" class="device-chip">Sin dispositivo conectado</div>
+          <div class="topbar-actions">
+            <button id="btn-refresh" class="btn btn-ghost">↻ Actualizar</button>
+          </div>
+        </header>
+        <section id="view-device" class="view"></section>
+        <section id="view-history" class="view hidden"></section>
+      </main>
+    </div>
+    <div id="modal-root"></div>
+    <div id="toast-root"></div>
+    <script src="app.js"></script>
+  </body>
+</html>
