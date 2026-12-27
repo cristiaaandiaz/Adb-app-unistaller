@@ -253,3 +253,164 @@ pub fn perform(
         ),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    fn out(stdout: &str, stderr: &str) -> crate::adb::CmdOutput {
+        crate::adb::CmdOutput {
+            success: true,
+            stdout: stdout.to_string(),
+            stderr: stderr.to_string(),
+        }
+    }
+
+    #[test]
+    fn valid_package_rules() {
+        assert!(valid_package("com.android.chrome"));
+        assert!(valid_package("com.app_1"));
+        assert!(!valid_package(""));
+        assert!(!valid_package(".hidden"));
+        assert!(!valid_package("com.app name")); // espacios
+        assert!(!valid_package("com.app;rm -rf")); // inyección de comandos
+        assert!(!valid_package(&"a".repeat(256))); // demasiado largo
+    }
+
+    #[test]
+    fn short_truncates_long_text() {
+        assert_eq!(short("hola"), "hola");
+        let long = "x".repeat(200);
+        let s = short(&long);
+        assert_eq!(s.chars().count(), 160); // 157 + "..."
+        assert!(s.ends_with("..."));
+    }
+
+    #[test]
+    fn parse_uninstall_success_and_failures() {
+        let (ok, _) = parse_uninstall(&out("Success\n", ""));
+        assert!(ok);
+        let (ok, msg) = parse_uninstall(&out("Failure [DELETE_FAILED_DEVICE_POLICY_MANAGER]\n", ""));
+        assert!(!ok);
+        assert!(msg.contains("administrador de dispositivo"));
+        let (ok, msg) = parse_uninstall(&out("Failure [DELETE_FAILED_OWNER_BLOCKED]\n", ""));
+        assert!(!ok);
+        assert!(msg.contains("propietario"));
+        let (ok, msg) = parse_uninstall(&out("", ""));
+        assert!(!ok);
+        assert_eq!(msg, "El dispositivo no respondió.");
+        let (ok, msg) = parse_uninstall(&out("java.lang.SecurityException: Permission Denial\n", ""));
+        assert!(!ok);
+        assert!(msg.contains("ajustes de seguridad"));
+    }
+
+    #[test]
+    fn parse_disable_and_enable() {
+        let (ok, _) = parse_disable(&out("Package com.x new state: disabled\n", ""));
+        assert!(ok);
+        let (ok, msg) = parse_disable(&out("Failure: not installed for user 0\n", ""));
+        assert!(!ok);
+        assert!(msg.contains("no está instalada"));
+
+        let (ok, _) = parse_enable(&out("Package com.x new state: enabled\n", ""));
+        assert!(ok);
+        // Salida vacía o con otro estado se considera reactivada (comportamiento actual).
+        let (ok, _) = parse_enable(&out("", ""));
+        assert!(ok);
+        let (ok, _) = parse_enable(&out("New state: something-else\n", ""));
+        assert!(ok);
+    }
+
+    #[test]
+    fn parse_restore_success_fallback_and_errors() {
+        let (ok, _) = parse_restore(&out("Package com.x new state: installed for user: [0]\n", ""));
+        assert!(ok);
+        let (ok, msg) = parse_restore(&out("Unknown package: com.x\n", ""));
+        assert!(!ok);
+        assert_eq!(msg, "FALLBACK"); // señal para probar `pm install-existing`
+        let (ok, msg) = parse_restore(&out("Unable to find package\n", ""));
+        assert!(!ok);
+        assert!(msg.contains("no encuentra el paquete original"));
+    }
+
+    fn test_state() -> AppState {
+        let resources = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("resources");
+        let data = std::env::temp_dir().join("adb-debloater-test-actions");
+        AppState::new(resources, data)
+    }
+
+    fn test_classifier() -> Classifier {
+        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("resources")
+            .join("bloatware.json");
+        Classifier::load(&path).expect("el catálogo debe cargar")
+    }
+
+    #[test]
+    fn perform_blocks_critical_packages_without_touching_adb() {
+        let state = test_state();
+        let classifier = test_classifier();
+        for action in ["uninstall", "disable"] {
+            let r = perform(
+                &state, "fake-serial", 0, true, "generic", &classifier,
+                "com.android.systemui", action,
+            );
+            assert!(!r.ok, "{action} sobre SystemUI debe bloquearse");
+            assert!(r.level == "protected");
+            assert!(r.message.contains("Protegida"));
+        }
+    }
+
+    #[test]
+    fn perform_blocks_disable_only_from_uninstall() {
+        let state = test_state();
+        let classifier = test_classifier();
+        let r = perform(
+            &state, "fake-serial", 0, true, "samsung", &classifier,
+            "com.samsung.android.knox.containercore", "uninstall",
+        );
+        assert!(!r.ok);
+        assert!(r.message.contains("solo desactivar"));
+    }
+
+    #[test]
+    fn perform_requires_force_for_warning_and_unknown() {
+        let state = test_state();
+        let classifier = test_classifier();
+        // App sin catalogar (system=true en classify) => level unknown.
+        let r = perform(
+            &state, "fake-serial", 0, false, "generic", &classifier,
+            "com.fabricante.desconocida", "uninstall",
+        );
+        assert!(!r.ok);
+        assert!(r.message.contains("confirmación explícita"));
+        // Con force=true pasaría a ejecutar adb (aquí solo se comprueba la guarda).
+    }
+
+    #[test]
+    fn perform_rejects_invalid_input_before_adb() {
+        let state = test_state();
+        let classifier = test_classifier();
+        let r = perform(
+            &state, "fake-serial", 0, true, "generic", &classifier,
+            "mal;nombre", "uninstall",
+        );
+        assert!(!r.ok);
+        assert!(r.message.contains("inválido"));
+
+        let r = perform(
+            &state, "fake-serial", -1, true, "generic", &classifier,
+            "com.android.chrome", "uninstall",
+        );
+        assert!(!r.ok);
+        assert!(r.message.contains("Usuario inválido"));
+
+        let r = perform(
+            &state, "fake-serial", 0, true, "generic", &classifier,
+            "com.ejemplo.app", "reboot",
+        );
+        assert!(!r.ok);
+        assert!(r.message.contains("Acción desconocida"));
+    }
+}

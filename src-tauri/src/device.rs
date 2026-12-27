@@ -226,3 +226,55 @@ pub fn info(state: &AppState, serial: &str) -> Result<DeviceInfo, String> {
     })
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn brand_key_normalizes_oem_names() {
+        assert_eq!(brand_key("Samsung", "samsung", "SM-A525F"), "samsung");
+        assert_eq!(brand_key("Xiaomi", "Redmi", "2201117PY"), "xiaomi");
+        assert_eq!(brand_key("Google", "google", "Pixel 6"), "google");
+        assert_eq!(brand_key("HMD GLOBAL", "NOKIA", "NR_2"), "nokia");
+        assert_eq!(brand_key("UnknownBrand", "xyz", "abc"), "generic");
+    }
+
+    #[test]
+    fn friendly_adb_error_maps_known_cases() {
+        assert!(friendly_adb_error("adb: device unauthorized").contains("no ha autorizado"));
+        assert!(friendly_adb_error("device offline").contains("desconectado"));
+        assert!(friendly_adb_error("error: no devices/emulators found").contains("ya no está conectado"));
+        assert!(friendly_adb_error("connection closed").contains("perdió la conexión"));
+        // Caso desconocido: incluye el texto original para depuración.
+        let msg = friendly_adb_error("weird error xyz");
+        assert!(msg.starts_with("Error de ADB:"));
+        assert!(msg.contains("weird error xyz"));
+    }
+
+    #[test]
+    fn parses_pm_list_users() {
+        // Formato real de `pm list users`: « running» va fuera de las llaves.
+        let sample = "\
+Users:
+UserInfo{0:Principal:13} running
+UserInfo{10:Segundo espacio:14}
+UserInfo{11:Invitado:12}
+";
+        let users = parse_users(sample);
+        assert_eq!(users.len(), 3);
+        assert_eq!(users[0].id, 0);
+        assert_eq!(users[0].name, "Principal");
+        assert!(users[0].running);
+        assert_eq!(users[1].id, 10);
+        assert!(!users[1].running);
+        assert_eq!(users[2].name, "Invitado");
+    }
+
+    #[test]
+    fn parses_users_without_running_flag() {
+        let users = parse_users("UserInfo{0:Principal:0}\n");
+        assert_eq!(users.len(), 1);
+        assert!(!users[0].running);
+    }
+}
+

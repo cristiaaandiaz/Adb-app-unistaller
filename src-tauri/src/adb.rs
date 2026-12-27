@@ -138,15 +138,12 @@ fn normalize_state(raw: &str) -> String {
     .to_string()
 }
 
-/// Lista los dispositivos conectados usando `adb devices -l`.
-pub fn list_devices(exe: &Path) -> Result<Vec<Device>, String> {
-    let out = run(exe, &["devices", "-l"], Duration::from_secs(40))?;
-    if !out.success && out.stdout.trim().is_empty() {
-        return Err(format!("No se pudo listar dispositivos: {}", out.combined()));
-    }
+/// Parsea la salida de `adb devices -l`. Función pura para poder testearla.
+pub fn parse_devices(stdout: &str) -> Vec<Device> {
     let mut devices: Vec<Device> = Vec::new();
-    for line in out.stdout.lines() {
+    for line in stdout.lines() {
         let line = line.trim();
+        // Cabecera, líneas del daemon («* daemon not running…») y vacías.
         if line.is_empty() || line.starts_with("List of devices") || line.starts_with('*') {
             continue;
         }
@@ -195,7 +192,16 @@ pub fn list_devices(exe: &Path) -> Result<Vec<Device>, String> {
             is_wireless,
         });
     }
-    Ok(devices)
+    devices
+}
+
+/// Lista los dispositivos conectados usando `adb devices -l`.
+pub fn list_devices(exe: &Path) -> Result<Vec<Device>, String> {
+    let out = run(exe, &["devices", "-l"], Duration::from_secs(40))?;
+    if !out.success && out.stdout.trim().is_empty() {
+        return Err(format!("No se pudo listar dispositivos: {}", out.combined()));
+    }
+    Ok(parse_devices(&out.stdout))
 }
 
 /// Empareja con un dispositivo por ADB inalámbrico (Android 11+).
@@ -230,4 +236,87 @@ pub fn connect(exe: &Path, addr: &str) -> Result<String, String> {
 pub fn disconnect(exe: &Path, addr: &str) -> Result<String, String> {
     let out = run(exe, &["disconnect", addr], Duration::from_secs(15))?;
     Ok(out.combined())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_empty_and_header_only() {
+        assert!(parse_devices("").is_empty());
+        assert!(parse_devices("List of devices attached\n").is_empty());
+        // Líneas del daemon y avisos assorted que no son dispositivos.
+        assert!(parse_devices(
+            "* daemon not running; starting now at tcp:5037\n* daemon started successfully\nList of devices attached\n"
+        )
+        .is_empty());
+    }
+
+    #[test]
+    fn parses_usb_device_with_props() {
+        let out = "\
+List of devices attached
+RFCN80QHXXX               device product:SM_A525F model:SM_A525F device:a52x transport_id:1
+";
+        let devs = parse_devices(out);
+        assert_eq!(devs.len(), 1);
+        let d = &devs[0];
+        assert_eq!(d.serial, "RFCN80QHXXX");
+        assert_eq!(d.state, "device");
+        assert_eq!(d.model.as_deref(), Some("SM A525F")); // guiones bajos -> espacios
+        assert_eq!(d.product.as_deref(), Some("SM_A525F"));
+        assert_eq!(d.device.as_deref(), Some("a52x"));
+        assert!(!d.is_wireless);
+    }
+
+    #[test]
+    fn parses_unauthorized_offline_and_emulator() {
+        let out = "\
+List of devices attached
+emulator-5554          offline
+192.168.1.50:40001     unauthorized
+emulator-5556          device product:sdk_gphone64_x86_64 model:sdk_gphone64_x86_64 device:emu64xa
+";
+        let devs = parse_devices(out);
+        assert_eq!(devs.len(), 3);
+        assert_eq!(devs[0].state, "offline");
+        assert_eq!(devs[0].serial, "emulator-5554");
+        assert_eq!(devs[1].state, "unauthorized");
+        // Emuladores no son inalámbricos aunque lleven un puerto; los
+        // seriales IP:puerto sí.
+        assert!(!devs[0].is_wireless && !devs[2].is_wireless);
+        assert!(devs[1].is_wireless);
+        assert_eq!(devs[2].model.as_deref(), Some("sdk gphone64 x86 64"));
+    }
+
+    #[test]
+    fn wireless_serial_is_flagged() {
+        let out = "192.168.0.15:34951               device product:raven model:Pixel_6_Pro device:raven transport_id:3\n";
+        let devs = parse_devices(out);
+        assert_eq!(devs.len(), 1);
+        assert!(devs[0].is_wireless);
+        assert_eq!(devs[0].state, "device");
+    }
+
+    #[test]
+    fn parses_no_permissions_line() {
+        let out = "\
+List of devices attached
+0a1b2c3d               no permissions (verify that the USB cable is connected properly; see also [udevinfo]); for android 11+ see https://developer.android.com/studio/run/device#devguide
+";
+        let devs = parse_devices(out);
+        assert_eq!(devs.len(), 1);
+        assert_eq!(devs[0].serial, "0a1b2c3d");
+        assert_eq!(devs[0].state, "no_permissions");
+    }
+
+    #[test]
+    fn parses_malformed_lines_without_panicking() {
+        // Líneas sin estado o vacías se ignoran.
+        let out = "\nonlyserial\nserial1 device\n";
+        let devs = parse_devices(out);
+        assert_eq!(devs.len(), 1);
+        assert_eq!(devs[0].serial, "serial1");
+    }
 }
