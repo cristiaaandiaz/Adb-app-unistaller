@@ -2,11 +2,22 @@
 
 [![Release](https://img.shields.io/github/v/release/cristiaaandiaz/Adb-app-unistaller?label=release)](https://github.com/cristiaaandiaz/Adb-app-unistaller/releases/latest)
 [![Descargas](https://img.shields.io/github/downloads/cristiaaandiaz/Adb-app-unistaller/total)](https://github.com/cristiaaandiaz/Adb-app-unistaller/releases)
+[![CI](https://github.com/cristiaaandiaz/Adb-app-unistaller/actions/workflows/ci.yml/badge.svg)](https://github.com/cristiaaandiaz/Adb-app-unistaller/actions/workflows/ci.yml)
 ![Plataforma](https://img.shields.io/badge/Windows-10%2F11%20x64-0078D6)
 
 Aplicación de escritorio (Tauri 2: Rust + HTML/CSS/JS) para **desinstalar o desactivar bloatware de cualquier Android vía ADB**, sin root, con cobertura por marca y cien por ciento reversible.
 
 ![icono](src-tauri/app-icon.png)
+
+## Capturas
+
+| Inventario con clasificación e iconos reales | Historial reversible |
+| --- | --- |
+| ![Inventario de apps clasificadas](screenshots/01-dispositivos.png) | ![Historial de acciones](screenshots/02-historial.png) |
+
+| Ajustes y catálogo de bloatware |
+| --- |
+| ![Ajustes](screenshots/03-ajustes.png) |
 
 ## Descargar
 
@@ -58,16 +69,38 @@ npm run dev            # lanza la app en modo desarrollo
 npm run tauri build    # genera el instalador NSIS y el .exe en src-tauri/target/release
 ```
 
-Tests del motor de clasificación:
+Tests del motor (clasificación, acciones, parsing de adb/dispositivo):
 
 ```powershell
 cargo test --manifest-path src-tauri/Cargo.toml --lib
 ```
 
+### CI / CD
+
+- **CI** (`.github/workflows/ci.yml`): en cada push/PR a `main` ejecuta los tests del
+  motor y compila el instalador NSIS en Windows, subiendo el `.exe` como artefacto.
+- **Release** (`.github/workflows/release.yml`): al empujar un tag `v*` compila el
+  instalador y crea una release de GitHub en borrador con el binario adjunto
+  (usa el `GITHUB_TOKEN` del repo; no requiere configuración extra).
+
 ## Estructura
 
 ```
-src/                         Frontend estático (index.html, styles.css, app.js)
+src/                         Frontend estático (ES modules)
+  index.html                 Página única
+  styles.css                 Estilos
+  js/
+    app.js                   Punto de entrada (navegación e init)
+    state.js                 Estado global compartido
+    dom.js                   Selectores, toasts y modales
+    constants.js             Niveles, marcas y guías por marca
+    tauri.js                 Acceso a la API de Tauri
+    devices.js               adb, detección de dispositivos y vista de conexión
+    inventory.js             Inventario, filtros y selección
+    actions.js               Planes, confirmación y ejecución
+    history.js               Historial y restauración
+    icons.js                 Carga progresiva de iconos desde los APK
+    settings.js              Ventana de ajustes
 src-tauri/
   src/
     lib.rs                   Comandos Tauri (list_devices, get_inventory, run_actions, ...)
@@ -88,6 +121,18 @@ src-tauri/
 Los datos de usuario (historial y ajustes) y la caché de iconos se guardan en `%APPDATA%\com.dange.adbdebloater` (se pueden abrir o vaciar desde Ajustes).
 
 ## Añadir entradas al catálogo
+
+### Catálogo personalizado sin recompilar
+
+El catálogo activo puede sustituirse sin esperar una nueva versión: copia un
+`bloatware.json` actualizado en la **carpeta de datos de la app**
+(`%APPDATA%\com.dange.adbdebloater`, accesible desde Ajustes → «Abrir carpeta de
+datos»). La app lo usará en el próximo análisis (Ajustes → «Catálogo de
+bloatware» muestra el origen activo y permite volver al incluido). Las entradas
+inválidas se descartan sin romper la app, y los componentes críticos siguen
+protegidos siempre, pase lo que pase en el catálogo.
+
+### Entradas del catálogo incluido
 
 Edita `src-tauri/resources/bloatware.json`:
 
