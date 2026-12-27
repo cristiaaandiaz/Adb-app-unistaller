@@ -53,7 +53,7 @@ export async function openSettings() {
     <div class="divider"></div>
     <section>
       <h3>Acerca de</h3>
-      <p class="muted small">ADB Debloater v0.2.0 · Desinstala y desactiva bloatware sin root mediante ADB. Todo se aplica solo al usuario actual del dispositivo y es reversible desde el Historial.</p>
+      <p class="muted small">ADB Debloater v0.3.0 · Desinstala y desactiva bloatware sin root mediante ADB. Todo se aplica solo al usuario actual del dispositivo y es reversible desde el Historial.</p>
     </section>
   </div>`;
   openModal(html, { closable: true });

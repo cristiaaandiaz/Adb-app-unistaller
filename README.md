@@ -23,9 +23,15 @@ Aplicación de escritorio (Tauri 2: Rust + HTML/CSS/JS) para **desinstalar o des
 
 Descarga el instalador desde **[Releases](https://github.com/cristiaaandiaz/Adb-app-unistaller/releases/latest)**:
 
-- **`ADB-Debloater_0.2.0_x64-setup.exe`** (Windows 10/11 x64, instalación por usuario, sin administrador).
+- **`ADB-Debloater_0.3.0_x64-setup.exe`** (Windows 10/11 x64, instalación por usuario, sin administrador).
 - El instalador no está firmado con certificado de código: si SmartScreen avisa, pulsa *Más información → Ejecutar de todas formas*.
-- SHA-256 del instalador v0.2.0: `bb0c9863e982c5664b6fd9afc67e86ca46b1308a6fa9a0b9784fc403117875ee`
+- SHA-256 del instalador v0.3.0: *(se completa al publicarse la release)*
+
+### Novedades de v0.3.0
+
+- **Catálogo de bloatware actualizable sin nueva versión**: copia un `bloatware.json` actualizado en la carpeta de datos de la app (Ajustes → «Abrir carpeta de datos») y se usará en el próximo análisis. Ajustes muestra el catálogo activo y permite volver al incluido con un clic.
+- Cobertura de tests del motor (clasificación, acciones y parseo de ADB/dispositivo) ejecutados en CI.
+- Frontend reorganizado en módulos ES y CI/CD con GitHub Actions (tests, build del instalador y release en tag).
 
 ### Novedades de v0.2.0
 

@@ -1,6 +1,6 @@
 [package]
 name = "adb-debloater"
-version = "0.2.0"
+version = "0.3.0"
 description = "Desinstala y desactiva bloatware de cualquier Android via ADB, sin root."
 authors = ["dange"]
 edition = "2021"
