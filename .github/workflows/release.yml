@@ -23,7 +23,7 @@ jobs:
         with:
           workspaces: src-tauri
       - run: npm ci
-      - name: Build + publicar release
+      - name: Build + crear release
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -31,8 +31,36 @@ jobs:
           tagName: ${{ github.ref_name }}
           releaseName: ADB Debloater ${{ github.ref_name }}
           releaseBody: |
-            Descarga `ADB-Debloater_${{ github.ref_name }}_x64-setup.exe` (Windows 10/11 x64).
-            El instalador no está firmado: si SmartScreen avisa, pulsa *Más información → Ejecutar de todas formas*.
-          releaseDraft: true
+            Instalador Windows 10/11 x64 adjunto (nombre final y SHA-256 los fija el paso siguiente).
+          releaseDraft: false
           prerelease: false
           args: --bundles nsis
+      - name: Normalizar nombre del instalador y añadir SHA-256 a la release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $tag = "${{ github.ref_name }}"
+          $ver = $tag -replace '^v', ''
+          $repo = "${{ github.repository }}"
+          $name = "ADB-Debloater_${ver}_x64-setup.exe"
+          $rel = gh release view $tag --repo $repo --json id,assets | ConvertFrom-Json
+          $asset = $rel.assets[0]
+          if ($asset.name -ne $name) {
+            gh api --method PATCH "repos/$repo/releases/assets/$($asset.id)" -f name=$name
+          }
+          $tmp = Join-Path $env:RUNNER_TEMP "asset"
+          New-Item -ItemType Directory -Force $tmp | Out-Null
+          gh release download $tag --repo $repo --pattern "*.exe" --dir $tmp --clobber
+          $file = Get-ChildItem $tmp -Filter *.exe | Select-Object -First 1
+          $sha = (Get-FileHash $file.FullName -Algorithm SHA256).Hash.ToLower()
+          $body = @"
+          Descarga ``$name`` (Windows 10/11 x64, instalacion por usuario, sin administrador).
+
+          SHA-256 del instalador: ``$sha``
+
+          El instalador no esta firmado con certificado de codigo: si SmartScreen avisa, pulsa *Mas informacion -> Ejecutar de todas formas*.
+          "@
+          $body = $body -replace '``', '`'
+          gh api --method PATCH "repos/$repo/releases/$($rel.id)" -f body=$body
