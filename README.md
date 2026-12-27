@@ -25,7 +25,7 @@ Descarga el instalador desde **[Releases](https://github.com/cristiaaandiaz/Adb-
 
 - **`ADB-Debloater_0.3.0_x64-setup.exe`** (Windows 10/11 x64, instalación por usuario, sin administrador).
 - El instalador no está firmado con certificado de código: si SmartScreen avisa, pulsa *Más información → Ejecutar de todas formas*.
-- SHA-256 del instalador v0.3.0: *(se completa al publicarse la release)*
+- SHA-256 del instalador v0.3.0: `214f363efe710f1d358366aa1abca536bc7101c3a70749b4fcc4517a29532c1d`
 
 ### Novedades de v0.3.0
 
